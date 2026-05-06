@@ -1,0 +1,2576 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Setup Idea Board</title>
+<style>
+  :root {
+    --accent: #7cf0ff;
+    --accent-2: #ff7ce0;
+    --bg-deep: #04020a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    color: #f1f1ff;
+    background: var(--bg-deep);
+    user-select: none;
+  }
+
+  /* Space canvas sits behind everything */
+  #space {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    display: block;
+  }
+
+  /* Top bar */
+  #topbar {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 20px;
+    background: linear-gradient(to bottom, rgba(4,2,16,0.85), rgba(4,2,16,0));
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    pointer-events: none;
+  }
+  #topbar > * { pointer-events: auto; }
+
+  #title {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    text-shadow: 0 0 12px rgba(124, 240, 255, 0.6);
+    margin-right: 18px;
+  }
+
+  #tabs {
+    display: flex;
+    gap: 8px;
+    flex: 1;
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: #d8d8f0;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    backdrop-filter: blur(4px);
+  }
+  .tab:hover {
+    background: rgba(255,255,255,0.12);
+    border-color: rgba(124, 240, 255, 0.4);
+    transform: translateY(-1px);
+  }
+  .tab.active {
+    background: linear-gradient(135deg, rgba(124, 240, 255, 0.25), rgba(255, 124, 224, 0.25));
+    border-color: var(--accent);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(124, 240, 255, 0.4);
+  }
+
+  #plus {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(124, 240, 255, 0.5);
+    background: radial-gradient(circle at 30% 30%, rgba(124, 240, 255, 0.4), rgba(124, 240, 255, 0.1));
+    color: #fff;
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 20px rgba(124, 240, 255, 0.5), inset 0 0 12px rgba(124, 240, 255, 0.3);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    flex-shrink: 0;
+  }
+  #plus:hover {
+    transform: scale(1.08) rotate(90deg);
+    box-shadow: 0 0 28px rgba(124, 240, 255, 0.8);
+  }
+
+  /* Hidden file input */
+  #file-input { display: none; }
+
+  /* Floating photos layer */
+  #stage {
+    position: fixed;
+    inset: 0;
+    z-index: 5;
+    overflow: hidden;
+  }
+
+  .photo {
+    position: absolute;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1.5px rgba(255,255,255,0.18),
+      0 6px 22px rgba(0,0,0,0.55),
+      0 0 18px rgba(124, 240, 255, 0.22);
+    cursor: pointer;
+    transition: box-shadow 0.18s ease;
+    will-change: transform;
+  }
+  .photo .tier-badge {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #ffd76a, #ff8e3c);
+    color: #2a1500;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+    pointer-events: none;
+  }
+  .photo .tier-badge.unranked {
+    background: rgba(0,0,0,0.55);
+    color: rgba(255,255,255,0.7);
+    font-weight: 500;
+  }
+  .photo:hover {
+    box-shadow:
+      0 0 0 2px rgba(124, 240, 255, 0.6),
+      0 12px 40px rgba(0,0,0,0.7),
+      0 0 36px rgba(124, 240, 255, 0.5);
+    z-index: 100;
+  }
+  .photo.dragging { cursor: grabbing; transition: none; }
+  .photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+    -webkit-user-drag: none;
+  }
+  .photo .delete-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid rgba(255,255,255,0.3);
+    color: #fff;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .photo:hover .delete-btn { display: flex; }
+  .photo .delete-btn:hover { background: rgba(255, 70, 90, 0.9); }
+
+  /* Empty state */
+  #empty-state {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    text-align: center;
+    color: rgba(255,255,255,0.55);
+    pointer-events: none;
+  }
+  #empty-state h2 {
+    font-size: 22px;
+    font-weight: 500;
+    margin: 0 0 8px;
+    letter-spacing: 0.04em;
+  }
+  #empty-state p {
+    font-size: 14px;
+    margin: 0;
+  }
+  #empty-state .arrow {
+    display: inline-block;
+    margin-left: 6px;
+    animation: nudge 1.6s ease-in-out infinite;
+  }
+  @keyframes nudge {
+    0%, 100% { transform: translate(0,0); }
+    50% { transform: translate(6px, -6px); }
+  }
+
+  /* Confirm modal for rejected uploads */
+  #modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 200;
+    padding: 20px;
+  }
+  #modal-backdrop.show { display: flex; }
+  #modal {
+    background: linear-gradient(160deg, #1a1030, #0a0518);
+    border: 1px solid rgba(124, 240, 255, 0.4);
+    border-radius: 18px;
+    padding: 24px 26px;
+    max-width: 420px;
+    width: 100%;
+    color: #f1f1ff;
+    box-shadow: 0 0 50px rgba(124, 240, 255, 0.3);
+  }
+  #modal h3 {
+    margin: 0 0 8px;
+    font-size: 18px;
+    color: var(--accent);
+  }
+  #modal p {
+    margin: 0 0 6px;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #d8d8f0;
+  }
+  #modal .preview {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 14px 0;
+  }
+  #modal .preview img {
+    width: 70px;
+    height: 70px;
+    object-fit: cover;
+    border-radius: 10px;
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+  #modal .guesses {
+    font-size: 12px;
+    color: rgba(255,255,255,0.7);
+    line-height: 1.5;
+  }
+  #modal .actions {
+    display: flex;
+    gap: 10px;
+    justify-content: flex-end;
+    margin-top: 18px;
+  }
+  #modal button {
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  #modal button:hover { background: rgba(255,255,255,0.14); }
+  #modal button.primary {
+    background: linear-gradient(135deg, rgba(124, 240, 255, 0.4), rgba(255, 124, 224, 0.4));
+    border-color: var(--accent);
+  }
+  #modal button.primary:hover {
+    box-shadow: 0 0 18px rgba(124, 240, 255, 0.5);
+  }
+
+  /* ===== Detail panel (click a photo) ===== */
+  #detail-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    z-index: 250;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  #detail-backdrop.show { display: flex; animation: fadeIn 0.2s ease; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes slideDown { from { transform: translateY(-30px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  #detail-modal {
+    margin-top: 60px;
+    background: linear-gradient(160deg, #1a1030, #0a0518);
+    border: 1px solid rgba(124, 240, 255, 0.4);
+    border-radius: 18px;
+    padding: 24px;
+    max-width: 460px;
+    width: 100%;
+    color: #f1f1ff;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 50px rgba(124, 240, 255, 0.25);
+    animation: slideDown 0.25s ease;
+    position: relative;
+  }
+  #detail-modal .close-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: none;
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  #detail-modal .close-btn:hover { background: rgba(255,255,255,0.18); }
+
+  #detail-modal .preview-img {
+    width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    border-radius: 12px;
+    background: rgba(0,0,0,0.4);
+    margin-bottom: 16px;
+  }
+
+  .detail-form { display: flex; flex-direction: column; gap: 12px; }
+  .detail-form label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: rgba(255,255,255,0.65);
+    font-weight: 600;
+  }
+  .detail-form input,
+  .detail-form select {
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: #fff;
+    font-size: 15px;
+    font-family: inherit;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+  }
+  .detail-form input:focus,
+  .detail-form select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124, 240, 255, 0.2);
+  }
+  .detail-form .cost-row {
+    display: flex;
+    align-items: center;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 8px;
+    padding: 0 12px;
+  }
+  .detail-form .cost-row span {
+    color: rgba(255,255,255,0.6);
+    font-size: 16px;
+    margin-right: 4px;
+  }
+  .detail-form .cost-row input {
+    background: transparent;
+    border: none;
+    padding: 10px 0;
+    flex: 1;
+  }
+  .detail-form .cost-row input:focus { box-shadow: none; }
+  .detail-form .cost-row:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124, 240, 255, 0.2);
+  }
+
+  .detail-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+  }
+  .detail-actions button {
+    padding: 10px 14px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.06);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+  }
+  .detail-actions button:hover { background: rgba(255,255,255,0.14); }
+  .detail-actions button.primary {
+    background: linear-gradient(135deg, rgba(124, 240, 255, 0.4), rgba(255, 124, 224, 0.4));
+    border-color: var(--accent);
+    flex: 1;
+  }
+  .detail-actions button.primary:hover { box-shadow: 0 0 18px rgba(124, 240, 255, 0.5); }
+  .detail-actions button.danger { color: #ff8090; border-color: rgba(255,128,144,0.4); }
+  .detail-actions button.danger:hover { background: rgba(255, 70, 90, 0.2); }
+  .detail-actions button.secondary {
+    border-color: rgba(255, 215, 106, 0.5);
+    color: #ffd76a;
+  }
+  .detail-actions button.secondary:hover { background: rgba(255, 215, 106, 0.15); }
+
+  /* ===== Rankings screen ===== */
+  #rankings-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2,1,8,0.92);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    display: none;
+    z-index: 300;
+    overflow-y: auto;
+  }
+  #rankings-backdrop.show { display: block; animation: fadeIn 0.2s ease; }
+
+  #rankings-modal {
+    max-width: 720px;
+    margin: 40px auto;
+    padding: 28px 32px;
+    color: #f1f1ff;
+  }
+  #rankings-modal header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  #rankings-modal h2 {
+    font-size: 26px;
+    margin: 0;
+    background: linear-gradient(135deg, #7cf0ff, #ff7ce0);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #rankings-modal .subtitle {
+    font-size: 14px;
+    color: rgba(255,255,255,0.6);
+    margin-bottom: 22px;
+  }
+  #rankings-modal .close-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: #fff;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  #rankings-modal .close-btn:hover { background: rgba(255,255,255,0.18); }
+
+  .rt-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  .rt-tab {
+    background: none;
+    border: none;
+    color: rgba(255,255,255,0.55);
+    font-size: 14px;
+    font-weight: 500;
+    padding: 10px 16px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    font-family: inherit;
+  }
+  .rt-tab:hover { color: #fff; }
+  .rt-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .rank-section { margin-bottom: 26px; }
+  .rank-section h3 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin: 0 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(124, 240, 255, 0.2);
+  }
+  .rank-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .rank-row .rank-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .rank-row .rank-num.gold {
+    background: linear-gradient(135deg, #ffd76a, #ff8e3c);
+    color: #2a1500;
+    box-shadow: 0 0 12px rgba(255, 180, 80, 0.5);
+  }
+  .rank-row img {
+    width: 50px;
+    height: 50px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.15);
+    flex-shrink: 0;
+  }
+  .rank-row .rank-info {
+    flex: 1;
+    min-width: 0;
+  }
+  .rank-row .rank-name {
+    font-size: 15px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rank-row .rank-cat {
+    font-size: 12px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 2px;
+  }
+  .rank-row .rank-cost {
+    font-size: 16px;
+    font-weight: 600;
+    color: #7cf0ff;
+    flex-shrink: 0;
+  }
+  .rank-row .rank-cost.unset {
+    color: rgba(255,255,255,0.3);
+    font-weight: 400;
+    font-style: italic;
+    font-size: 13px;
+  }
+  .rank-subtotal,
+  .rank-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 12px 0 4px;
+    font-size: 15px;
+  }
+  .rank-subtotal .label,
+  .rank-total .label {
+    color: rgba(255,255,255,0.65);
+  }
+  .rank-subtotal .amount {
+    color: #fff;
+    font-weight: 600;
+  }
+  .rank-total {
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 2px solid rgba(124, 240, 255, 0.4);
+    font-size: 20px;
+  }
+  .rank-total .label {
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .rank-total .amount {
+    color: #fff;
+    font-weight: 700;
+    font-size: 24px;
+    text-shadow: 0 0 20px rgba(124, 240, 255, 0.5);
+  }
+  .rank-empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: rgba(255,255,255,0.4);
+  }
+
+  /* Rankings button in topbar */
+  #rankings-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 215, 106, 0.5);
+    background: radial-gradient(circle at 30% 30%, rgba(255, 215, 106, 0.35), rgba(255, 215, 106, 0.08));
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 14px rgba(255, 215, 106, 0.35);
+    flex-shrink: 0;
+    margin-right: 8px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  #rankings-btn:hover {
+    transform: scale(1.08);
+    box-shadow: 0 0 22px rgba(255, 215, 106, 0.7);
+  }
+
+  #plus-and-rankings { display: flex; align-items: center; position: relative; }
+
+  /* Plus button popover menu */
+  #plus-menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    background: linear-gradient(160deg, #1a1030, #0a0518);
+    border: 1px solid rgba(124, 240, 255, 0.4);
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: 0 12px 36px rgba(0,0,0,0.6), 0 0 22px rgba(124, 240, 255, 0.25);
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 220px;
+    z-index: 50;
+    animation: slideDown 0.18s ease;
+  }
+  #plus-menu.show { display: flex; }
+  #plus-menu button {
+    text-align: left;
+    background: transparent;
+    border: none;
+    color: #fff;
+    padding: 12px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-family: inherit;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  #plus-menu button:hover { background: rgba(255,255,255,0.08); }
+  #plus-menu button .menu-icon { font-size: 18px; }
+  #plus-menu button .menu-sub {
+    display: block;
+    font-size: 11px;
+    color: rgba(255,255,255,0.5);
+    margin-top: 2px;
+  }
+  #plus-menu button .menu-text { display: flex; flex-direction: column; }
+
+  /* Link lookup dialog */
+  #link-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.65);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    z-index: 260;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  #link-backdrop.show { display: flex; animation: fadeIn 0.2s ease; }
+  #link-modal {
+    margin-top: 80px;
+    background: linear-gradient(160deg, #1a1030, #0a0518);
+    border: 1px solid rgba(124, 240, 255, 0.4);
+    border-radius: 18px;
+    padding: 24px;
+    max-width: 460px;
+    width: 100%;
+    color: #f1f1ff;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.6), 0 0 50px rgba(124, 240, 255, 0.25);
+    animation: slideDown 0.25s ease;
+    position: relative;
+  }
+  #link-modal .close-btn {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.08);
+    border: none;
+    color: #fff;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  #link-modal .close-btn:hover { background: rgba(255,255,255,0.18); }
+  #link-modal h3 {
+    margin: 0 0 6px;
+    font-size: 18px;
+    color: var(--accent);
+  }
+  #link-modal .desc {
+    margin: 0 0 16px;
+    font-size: 13px;
+    color: rgba(255,255,255,0.65);
+    line-height: 1.5;
+  }
+  #link-modal .url-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  #link-modal input[type="url"] {
+    flex: 1;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 8px;
+    padding: 10px 12px;
+    color: #fff;
+    font-size: 14px;
+    font-family: inherit;
+  }
+  #link-modal input[type="url"]:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(124, 240, 255, 0.2);
+  }
+  #link-modal #link-go {
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    background: linear-gradient(135deg, rgba(124, 240, 255, 0.4), rgba(255, 124, 224, 0.4));
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  #link-modal #link-go:hover { box-shadow: 0 0 18px rgba(124, 240, 255, 0.5); }
+  #link-modal #link-go:disabled { opacity: 0.6; cursor: wait; }
+
+  #link-status {
+    font-size: 13px;
+    line-height: 1.5;
+    color: rgba(255,255,255,0.7);
+    min-height: 20px;
+  }
+  #link-status.error { color: #ff8090; }
+  #link-status.loading { color: #ffd76a; }
+
+  /* Detail panel link row */
+  .detail-form .link-row {
+    display: flex;
+    gap: 6px;
+  }
+  .detail-form .link-row input {
+    flex: 1;
+  }
+  .detail-form .link-row button {
+    background: rgba(124, 240, 255, 0.18);
+    border: 1px solid rgba(124, 240, 255, 0.4);
+    color: var(--accent);
+    border-radius: 8px;
+    padding: 0 12px;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+    white-space: nowrap;
+  }
+  .detail-form .link-row button:hover { background: rgba(124, 240, 255, 0.28); }
+  .detail-form .link-row button:disabled { opacity: 0.5; cursor: wait; }
+
+  .auto-fill-notice {
+    background: rgba(255, 215, 106, 0.12);
+    border: 1px solid rgba(255, 215, 106, 0.3);
+    color: #ffd76a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    margin-top: 4px;
+    display: none;
+  }
+  .auto-fill-notice.show { display: block; }
+
+  .field-error {
+    background: rgba(255, 100, 120, 0.14);
+    border: 1px solid rgba(255, 100, 120, 0.45);
+    color: #ff95a3;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 12px;
+    margin-top: 4px;
+    display: none;
+  }
+  .field-error.show { display: block; animation: shake 0.3s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-4px); }
+    75% { transform: translateX(4px); }
+  }
+  .required-mark { color: #ff8090; margin-left: 2px; }
+  .detail-form .link-row.invalid input {
+    border-color: rgba(255, 100, 120, 0.5);
+  }
+
+  /* Toast */
+  #toast {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: rgba(0,0,0,0.85);
+    border: 1px solid rgba(124, 240, 255, 0.4);
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    z-index: 50;
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="space"></canvas>
+
+<div id="topbar">
+  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:12px; flex:1;">
+    <div id="title">Setup Board</div>
+    <div id="tabs"></div>
+  </div>
+  <div id="plus-and-rankings">
+    <button id="rankings-btn" title="View rankings & costs">★</button>
+    <button id="plus" title="Add a new item">+</button>
+    <div id="plus-menu">
+      <button id="add-from-link">
+        <span class="menu-icon">🔗</span>
+        <span class="menu-text">
+          <span>Paste a link</span>
+          <span class="menu-sub">Auto-fill from a store page</span>
+        </span>
+      </button>
+      <button id="add-from-file">
+        <span class="menu-icon">📁</span>
+        <span class="menu-text">
+          <span>Upload a picture</span>
+          <span class="menu-sub">From your computer</span>
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<div id="stage"></div>
+
+<div id="empty-state">
+  <h2 id="empty-title">Keyboard</h2>
+  <p>Tap the <strong>+</strong> button to add your first picture<span class="arrow">↗</span></p>
+</div>
+
+<div id="toast"></div>
+
+<div id="modal-backdrop">
+  <div id="modal">
+    <h3 id="modal-title">Hmm, that doesn't look right</h3>
+    <p id="modal-body"></p>
+    <div class="preview">
+      <img id="modal-preview-img" alt="" />
+      <div class="guesses" id="modal-guesses"></div>
+    </div>
+    <div class="actions">
+      <button id="modal-cancel">Cancel</button>
+      <button id="modal-confirm" class="primary">Add anyway</button>
+    </div>
+  </div>
+</div>
+
+<div id="detail-backdrop">
+  <div id="detail-modal">
+    <button class="close-btn" id="detail-close">×</button>
+    <img class="preview-img" id="detail-img" alt="" />
+    <div class="detail-form">
+      <label>
+        Link<span class="required-mark">*</span>
+        <div class="link-row" id="detail-link-row">
+          <input id="detail-link" type="url" placeholder="https://... (required)" required />
+          <button id="detail-lookup" type="button">🔍 Look up</button>
+        </div>
+      </label>
+      <div id="detail-link-error" class="field-error">
+        A product link is required so the rankings can take Mom &amp; Dad to the store page.
+      </div>
+      <div id="detail-autofill-notice" class="auto-fill-notice">
+        ✨ Auto-filled — please double-check the price and name before saving.
+      </div>
+      <label>
+        Name
+        <input id="detail-name" type="text" placeholder="e.g. Logitech G Pro X" maxlength="100" />
+      </label>
+      <label>
+        Cost
+        <div class="cost-row">
+          <span>$</span>
+          <input id="detail-cost" type="number" min="0" step="0.01" placeholder="0.00" />
+        </div>
+      </label>
+      <label>
+        Rank in <span id="detail-cat-label">category</span>
+        <select id="detail-tier"></select>
+      </label>
+    </div>
+    <div class="detail-actions">
+      <button id="detail-delete" class="danger">Delete</button>
+      <button id="detail-rankings" class="secondary">Rankings →</button>
+      <button id="detail-save" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="link-backdrop">
+  <div id="link-modal">
+    <button class="close-btn" id="link-close">×</button>
+    <h3>Paste a product link</h3>
+    <p class="desc">Amazon, Best Buy, Newegg — anywhere with a product page. Some big sites might block the lookup; if that happens, just upload a picture and type the details manually.</p>
+    <div class="url-row">
+      <input id="link-url" type="url" placeholder="https://www.example.com/product/..." />
+      <button id="link-go" type="button">🔍 Look up</button>
+    </div>
+    <div id="link-status">Tip: copy the URL from your browser's address bar.</div>
+  </div>
+</div>
+
+<div id="rankings-backdrop">
+  <div id="rankings-modal">
+    <header>
+      <h2>Wishlist Rankings</h2>
+      <button class="close-btn" id="rankings-close">×</button>
+    </header>
+    <div class="subtitle">For Mom &amp; Dad — what each piece of the setup costs.</div>
+    <div class="rt-tabs">
+      <button class="rt-tab active" data-view="categories">By Category</button>
+      <button class="rt-tab" data-view="cost">All by Cost</button>
+      <button class="rt-tab" data-view="picks">Top Picks</button>
+    </div>
+    <div id="rankings-content"></div>
+  </div>
+</div>
+
+<input id="file-input" type="file" accept="image/*" multiple />
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/mobilenet@2.1.1/dist/mobilenet.min.js"></script>
+
+<script>
+/* ---------------- Categories & storage ---------------- */
+const CATEGORIES = ["Keyboard", "Mic", "PC", "Monitor", "Mouse"];
+const STORAGE_KEY = "setup-idea-board-v1";
+const ACTIVE_KEY = "setup-idea-board-active";
+
+function loadAll() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return Object.fromEntries(CATEGORIES.map(c => [c, []]));
+    const data = JSON.parse(raw);
+    CATEGORIES.forEach(c => { if (!data[c]) data[c] = []; });
+    return data;
+  } catch {
+    return Object.fromEntries(CATEGORIES.map(c => [c, []]));
+  }
+}
+function saveAll(data) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch (e) {
+    showToast("Storage full — try removing some pictures");
+  }
+}
+
+let state = loadAll();
+let activeCategory = localStorage.getItem(ACTIVE_KEY) || CATEGORIES[0];
+if (!CATEGORIES.includes(activeCategory)) activeCategory = CATEGORIES[0];
+
+/* ---------------- Tabs ---------------- */
+const tabsEl = document.getElementById("tabs");
+function renderTabs() {
+  tabsEl.innerHTML = "";
+  CATEGORIES.forEach(cat => {
+    const btn = document.createElement("button");
+    btn.className = "tab" + (cat === activeCategory ? " active" : "");
+    const count = (state[cat] || []).length;
+    btn.textContent = count > 0 ? `${cat} (${count})` : cat;
+    btn.onclick = () => switchCategory(cat);
+    tabsEl.appendChild(btn);
+  });
+}
+function switchCategory(cat) {
+  activeCategory = cat;
+  localStorage.setItem(ACTIVE_KEY, cat);
+  renderTabs();
+  renderPhotos();
+}
+
+/* ---------------- Photos ---------------- */
+const stage = document.getElementById("stage");
+const emptyState = document.getElementById("empty-state");
+const emptyTitle = document.getElementById("empty-title");
+let photoNodes = []; // { el, vx, vy, x, y, w, h, dragging, id }
+
+function clearPhotos() {
+  photoNodes.forEach(p => p.el.remove());
+  photoNodes = [];
+}
+
+function renderPhotos() {
+  clearPhotos();
+  const list = state[activeCategory] || [];
+  emptyTitle.textContent = activeCategory;
+  emptyState.style.display = list.length === 0 ? "block" : "none";
+
+  list.forEach(item => spawnPhoto(item));
+}
+
+function spawnPhoto(item) {
+  const el = document.createElement("div");
+  el.className = "photo";
+
+  // size: ~95-115px on the long edge, aspect-correct so the whole image shows
+  const longEdge = 95 + Math.random() * 22;
+  const aspect = item.aspect || 1;
+  let w, h;
+  if (aspect >= 1) { w = longEdge; h = longEdge / aspect; }
+  else { h = longEdge; w = longEdge * aspect; }
+  w = Math.round(w); h = Math.round(h);
+  el.style.width = w + "px";
+  el.style.height = h + "px";
+
+  const img = document.createElement("img");
+  img.src = item.src;
+  el.appendChild(img);
+
+  // tier badge (number 1, 2, 3... or "?" for unranked)
+  const badge = document.createElement("div");
+  badge.className = "tier-badge" + (item.tier == null ? " unranked" : "");
+  badge.textContent = item.tier == null ? "?" : "#" + item.tier;
+  el.appendChild(badge);
+
+  // initial position — keep clear of top bar (~80px) and edges
+  const margin = 20;
+  const topBarH = 80;
+  const x = margin + Math.random() * Math.max(1, window.innerWidth - w - margin * 2);
+  const y = topBarH + Math.random() * Math.max(1, window.innerHeight - h - topBarH - margin);
+  const angle = Math.random() * Math.PI * 2;
+  const speed = 0.25 + Math.random() * 0.4; // slow gentle drift
+  const node = {
+    el, id: item.id,
+    x, y, w, h,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    rot: (Math.random() - 0.5) * 8,
+    vrot: (Math.random() - 0.5) * 0.06,
+    dragging: false,
+    didDrag: false,
+    pStartX: 0, pStartY: 0,
+    dragOffX: 0, dragOffY: 0,
+    lastDragX: 0, lastDragY: 0, lastDragT: 0,
+  };
+
+  el.style.transform = `translate(${x}px, ${y}px) rotate(${node.rot}deg)`;
+  stage.appendChild(el);
+
+  attachDrag(node);
+  photoNodes.push(node);
+}
+
+function removePhoto(id) {
+  state[activeCategory] = (state[activeCategory] || []).filter(p => p.id !== id);
+  saveAll(state);
+  renderTabs();
+  renderPhotos();
+}
+
+/* ---------------- Drag handling ---------------- */
+function attachDrag(node) {
+  const el = node.el;
+  el.addEventListener("pointerdown", (e) => {
+    node.dragging = true;
+    node.didDrag = false;
+    node.pStartX = e.clientX;
+    node.pStartY = e.clientY;
+    el.setPointerCapture(e.pointerId);
+    node.dragOffX = e.clientX - node.x;
+    node.dragOffY = e.clientY - node.y;
+    node.lastDragX = e.clientX;
+    node.lastDragY = e.clientY;
+    node.lastDragT = performance.now();
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (!node.dragging) return;
+    const dx = e.clientX - node.pStartX;
+    const dy = e.clientY - node.pStartY;
+    if (!node.didDrag && Math.hypot(dx, dy) > 5) {
+      node.didDrag = true;
+      el.classList.add("dragging");
+    }
+    if (!node.didDrag) return;
+
+    const nx = e.clientX - node.dragOffX;
+    const ny = e.clientY - node.dragOffY;
+    node.x = nx;
+    node.y = ny;
+    el.style.transform = `translate(${node.x}px, ${node.y}px) rotate(${node.rot}deg)`;
+
+    // track velocity for fling
+    const now = performance.now();
+    const dt = Math.max(8, now - node.lastDragT);
+    node.vx = (e.clientX - node.lastDragX) / dt * 8;
+    node.vy = (e.clientY - node.lastDragY) / dt * 8;
+    node.lastDragX = e.clientX;
+    node.lastDragY = e.clientY;
+    node.lastDragT = now;
+  });
+  const endDrag = (e) => {
+    if (!node.dragging) return;
+    const wasDrag = node.didDrag;
+    node.dragging = false;
+    node.didDrag = false;
+    el.classList.remove("dragging");
+
+    if (!wasDrag) {
+      // simple click — open detail panel
+      openDetail(node.id);
+      return;
+    }
+
+    // clamp fling speed
+    const max = 12;
+    const sp = Math.hypot(node.vx, node.vy);
+    if (sp > max) { node.vx *= max / sp; node.vy *= max / sp; }
+    if (sp < 0.05) {
+      const a = Math.random() * Math.PI * 2;
+      node.vx = Math.cos(a) * 0.3;
+      node.vy = Math.sin(a) * 0.3;
+    }
+  };
+  el.addEventListener("pointerup", endDrag);
+  el.addEventListener("pointercancel", endDrag);
+}
+
+/* ---------------- Animation: float photos around ---------------- */
+function animatePhotos() {
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const topBarH = 70;
+
+  for (const node of photoNodes) {
+    if (node.dragging) continue;
+
+    node.x += node.vx;
+    node.y += node.vy;
+    node.rot += node.vrot;
+
+    // gentle damping so flings settle
+    node.vx *= 0.998;
+    node.vy *= 0.998;
+
+    // bounce off edges
+    if (node.x < 0) { node.x = 0; node.vx = Math.abs(node.vx); }
+    if (node.x + node.w > W) { node.x = W - node.w; node.vx = -Math.abs(node.vx); }
+    if (node.y < topBarH) { node.y = topBarH; node.vy = Math.abs(node.vy); }
+    if (node.y + node.h > H) { node.y = H - node.h; node.vy = -Math.abs(node.vy); }
+
+    // ensure they keep moving slowly even when settled
+    const sp = Math.hypot(node.vx, node.vy);
+    if (sp < 0.15) {
+      const a = Math.atan2(node.vy, node.vx) || Math.random() * Math.PI * 2;
+      node.vx = Math.cos(a) * 0.25;
+      node.vy = Math.sin(a) * 0.25;
+    }
+
+    node.el.style.transform = `translate(${node.x}px, ${node.y}px) rotate(${node.rot}deg)`;
+  }
+}
+
+/* ---------------- Image classification ---------------- */
+/* Maps each category to ImageNet class keywords MobileNet may return.
+   Matching is substring-based against the prediction's className. */
+const CATEGORY_KEYWORDS = {
+  "Keyboard": ["keyboard", "keypad", "typewriter"],
+  "Mic":      ["microphone", "mike"],
+  "PC":       ["desktop computer", "laptop", "notebook"],
+  "Monitor":  ["monitor", "screen", "crt", "display", "television"],
+  "Mouse":    ["computer mouse"],
+};
+
+let mobilenetModel = null;
+let modelLoading = null;
+async function getModel() {
+  if (mobilenetModel) return mobilenetModel;
+  if (modelLoading) return modelLoading;
+  if (typeof mobilenet === "undefined") {
+    throw new Error("vision model unavailable");
+  }
+  showToast("Loading vision model… (one time)");
+  modelLoading = mobilenet.load();
+  mobilenetModel = await modelLoading;
+  return mobilenetModel;
+}
+
+async function classifyDataUrl(dataUrl) {
+  const img = await new Promise((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = reject;
+    i.src = dataUrl;
+  });
+  const model = await getModel();
+  const preds = await model.classify(img, 5);
+  return preds; // [{ className, probability }, ...]
+}
+
+function matchCategory(predictions, category) {
+  const kws = CATEGORY_KEYWORDS[category] || [];
+  for (const pred of predictions) {
+    const cls = pred.className.toLowerCase();
+    for (const kw of kws) {
+      if (cls.includes(kw)) return pred;
+    }
+  }
+  return null;
+}
+
+/* What category does the image look like, if any of ours? */
+function bestKnownCategory(predictions) {
+  for (const pred of predictions) {
+    const cls = pred.className.toLowerCase();
+    for (const cat of Object.keys(CATEGORY_KEYWORDS)) {
+      for (const kw of CATEGORY_KEYWORDS[cat]) {
+        if (cls.includes(kw)) return { category: cat, prediction: pred };
+      }
+    }
+  }
+  return null;
+}
+
+/* ---------------- Confirm modal ---------------- */
+const modalBackdrop = document.getElementById("modal-backdrop");
+const modalTitle = document.getElementById("modal-title");
+const modalBody = document.getElementById("modal-body");
+const modalPreviewImg = document.getElementById("modal-preview-img");
+const modalGuesses = document.getElementById("modal-guesses");
+const modalCancel = document.getElementById("modal-cancel");
+const modalConfirm = document.getElementById("modal-confirm");
+
+function askConfirm({ title, body, dataUrl, predictions }) {
+  return new Promise((resolve) => {
+    modalTitle.textContent = title;
+    modalBody.textContent = body;
+    modalPreviewImg.src = dataUrl;
+    modalGuesses.innerHTML = predictions
+      .slice(0, 3)
+      .map(p => `<div>• ${escapeHtml(p.className)} <span style="opacity:0.6">(${Math.round(p.probability * 100)}%)</span></div>`)
+      .join("");
+    modalBackdrop.classList.add("show");
+
+    const cleanup = () => {
+      modalBackdrop.classList.remove("show");
+      modalCancel.onclick = null;
+      modalConfirm.onclick = null;
+    };
+    modalCancel.onclick = () => { cleanup(); resolve(false); };
+    modalConfirm.onclick = () => { cleanup(); resolve(true); };
+  });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+/* ---------------- File upload ---------------- */
+const fileInput = document.getElementById("file-input");
+const plusBtn = document.getElementById("plus");
+/* (plus-button click is wired to the popover menu further down) */
+
+fileInput.addEventListener("change", async (e) => {
+  const files = Array.from(e.target.files || []);
+  fileInput.value = "";
+  if (!files.length) return;
+
+  let added = 0;
+  let rejected = 0;
+
+  for (const f of files) {
+    if (!f.type.startsWith("image/")) continue;
+    try {
+      const { dataUrl, aspect } = await readAndCompress(f, 900, 0.82);
+
+      // Try to classify. If model fails to load (offline), allow the upload.
+      let predictions = null;
+      try {
+        predictions = await classifyDataUrl(dataUrl);
+      } catch (err) {
+        console.warn("Classification skipped:", err);
+      }
+
+      let allow = true;
+      if (predictions) {
+        const match = matchCategory(predictions, activeCategory);
+        if (!match) {
+          const guess = bestKnownCategory(predictions);
+          const body = guess
+            ? `This looks more like a ${guess.category} (${guess.prediction.className.split(",")[0]}). You're in the ${activeCategory} section.`
+            : `I couldn't recognize this as a ${activeCategory}. Top guesses below.`;
+          allow = await askConfirm({
+            title: `Doesn't look like a ${activeCategory.toLowerCase()}`,
+            body,
+            dataUrl,
+            predictions,
+          });
+          if (!allow) rejected++;
+        }
+      }
+
+      if (allow) {
+        // default tier = next position in this category
+        const ranked = state[activeCategory].filter(i => i.tier != null);
+        const nextTier = ranked.length + 1;
+        const item = {
+          id: crypto.randomUUID(),
+          src: dataUrl,
+          aspect,
+          name: "",
+          cost: null,
+          tier: nextTier,
+          addedAt: Date.now(),
+        };
+        state[activeCategory].push(item);
+        added++;
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  saveAll(state);
+  renderTabs();
+  renderPhotos();
+  if (added > 0 && rejected === 0) showToast(`Added to ${activeCategory}`);
+  else if (added > 0 && rejected > 0) showToast(`Added ${added}, skipped ${rejected}`);
+  else if (rejected > 0) showToast(`Skipped ${rejected} mismatched picture${rejected > 1 ? "s" : ""}`);
+});
+
+function readAndCompress(file, maxDim, quality) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const aspect = img.width / img.height;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.round(img.width * scale);
+        const h = Math.round(img.height * scale);
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve({
+          dataUrl: canvas.toDataURL("image/jpeg", quality),
+          aspect,
+        });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* ---------------- Toast ---------------- */
+const toastEl = document.getElementById("toast");
+let toastTimer;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 1800);
+}
+
+/* ---------------- Tier helpers ---------------- */
+/* Move an item within a category to newTier (1..N) or null = unranked.
+   Re-numbers everyone else so tiers stay contiguous from 1. */
+function moveTier(category, itemId, newTier) {
+  const items = state[category];
+  const item = items.find(i => i.id === itemId);
+  if (!item) return;
+  const ranked = items
+    .filter(i => i.tier != null && i.id !== itemId)
+    .sort((a, b) => a.tier - b.tier);
+
+  if (newTier == null) {
+    item.tier = null;
+    ranked.forEach((i, idx) => { i.tier = idx + 1; });
+  } else {
+    const pos = Math.max(0, Math.min(ranked.length, newTier - 1));
+    ranked.splice(pos, 0, item);
+    ranked.forEach((i, idx) => { i.tier = idx + 1; });
+  }
+}
+
+function fmtMoney(n) {
+  if (n == null || isNaN(n)) return null;
+  return "$" + Number(n).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/* ---------------- Detail panel ---------------- */
+const detailBackdrop = document.getElementById("detail-backdrop");
+const detailClose = document.getElementById("detail-close");
+const detailImg = document.getElementById("detail-img");
+const detailName = document.getElementById("detail-name");
+const detailCost = document.getElementById("detail-cost");
+const detailTier = document.getElementById("detail-tier");
+const detailCatLabel = document.getElementById("detail-cat-label");
+const detailDelete = document.getElementById("detail-delete");
+const detailSave = document.getElementById("detail-save");
+const detailRankings = document.getElementById("detail-rankings");
+const detailLink = document.getElementById("detail-link");
+const detailLookup = document.getElementById("detail-lookup");
+const detailAutoFillNotice = document.getElementById("detail-autofill-notice");
+
+let currentDetailId = null;
+let currentDetailCategory = null;
+
+function openDetail(itemId) {
+  const item = state[activeCategory].find(i => i.id === itemId);
+  if (!item) return;
+  currentDetailId = itemId;
+  currentDetailCategory = activeCategory;
+
+  detailImg.src = item.src;
+  detailName.value = item.name || "";
+  detailCost.value = item.cost == null ? "" : item.cost;
+  detailLink.value = item.link || "";
+  detailCatLabel.textContent = activeCategory;
+  document.getElementById("detail-autofill-notice").classList.toggle("show", !!item.autoFilled);
+  setLinkError(null);
+
+  // Tier select
+  const N = state[activeCategory].length;
+  let html = `<option value="">Unranked</option>`;
+  for (let i = 1; i <= N; i++) {
+    const lbl = i === 1 ? "1 — favorite ⭐" : i;
+    html += `<option value="${i}">${lbl}</option>`;
+  }
+  detailTier.innerHTML = html;
+  detailTier.value = item.tier == null ? "" : String(item.tier);
+
+  detailBackdrop.classList.add("show");
+  setTimeout(() => detailName.focus(), 100);
+}
+
+function closeDetail() {
+  detailBackdrop.classList.remove("show");
+  currentDetailId = null;
+  currentDetailCategory = null;
+}
+
+detailClose.onclick = closeDetail;
+detailBackdrop.addEventListener("click", (e) => {
+  if (e.target === detailBackdrop) closeDetail();
+});
+
+const detailLinkRow = document.getElementById("detail-link-row");
+const detailLinkError = document.getElementById("detail-link-error");
+
+function setLinkError(msg) {
+  if (msg) {
+    detailLinkError.textContent = msg;
+    detailLinkError.classList.add("show");
+    detailLinkRow.classList.add("invalid");
+  } else {
+    detailLinkError.classList.remove("show");
+    detailLinkRow.classList.remove("invalid");
+  }
+}
+
+detailLink.addEventListener("input", () => setLinkError(null));
+
+detailSave.onclick = () => {
+  if (!currentDetailId) return;
+  const item = state[currentDetailCategory].find(i => i.id === currentDetailId);
+  if (!item) return;
+
+  // Validate: link is required
+  const link = detailLink.value.trim();
+  if (!link) {
+    setLinkError("A product link is required so the rankings can take Mom & Dad to the store page.");
+    detailLink.focus();
+    return;
+  }
+  if (!/^https?:\/\/.+\..+/i.test(link)) {
+    setLinkError("That doesn't look like a valid link — make sure it starts with http:// or https://");
+    detailLink.focus();
+    return;
+  }
+
+  item.name = detailName.value.trim();
+  const c = parseFloat(detailCost.value);
+  item.cost = isFinite(c) && c >= 0 ? c : null;
+  item.link = link;
+  item.autoFilled = false; // user has now reviewed
+  const t = detailTier.value;
+  moveTier(currentDetailCategory, item.id, t === "" ? null : parseInt(t, 10));
+  saveAll(state);
+  renderTabs();
+  renderPhotos();
+  closeDetail();
+  showToast("Saved");
+};
+
+detailDelete.onclick = () => {
+  if (!currentDetailId) return;
+  const id = currentDetailId;
+  const cat = currentDetailCategory;
+  // unrank then remove (keeps remaining tiers contiguous)
+  moveTier(cat, id, null);
+  state[cat] = state[cat].filter(i => i.id !== id);
+  saveAll(state);
+  renderTabs();
+  renderPhotos();
+  closeDetail();
+};
+
+detailRankings.onclick = () => {
+  closeDetail();
+  openRankings();
+};
+
+/* ---------------- Rankings screen ---------------- */
+const rankingsBackdrop = document.getElementById("rankings-backdrop");
+const rankingsClose = document.getElementById("rankings-close");
+const rankingsContent = document.getElementById("rankings-content");
+const rankingsBtn = document.getElementById("rankings-btn");
+let rankingsView = "categories";
+
+rankingsBtn.onclick = () => openRankings();
+rankingsClose.onclick = () => rankingsBackdrop.classList.remove("show");
+rankingsBackdrop.addEventListener("click", (e) => {
+  if (e.target === rankingsBackdrop) rankingsBackdrop.classList.remove("show");
+});
+
+document.querySelectorAll(".rt-tab").forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll(".rt-tab").forEach(t => t.classList.remove("active"));
+    tab.classList.add("active");
+    rankingsView = tab.dataset.view;
+    renderRankings();
+  };
+});
+
+function openRankings() {
+  rankingsBackdrop.classList.add("show");
+  renderRankings();
+}
+
+function renderRankings() {
+  if (rankingsView === "categories") renderByCategory();
+  else if (rankingsView === "cost") renderByCost();
+  else if (rankingsView === "picks") renderTopPicks();
+}
+
+function rowHtml(item, category, rank) {
+  const isGold = rank === 1;
+  const costStr = item.cost == null
+    ? `<div class="rank-cost unset">no price yet</div>`
+    : `<div class="rank-cost">${escapeHtml(fmtMoney(item.cost))}</div>`;
+  const rawName = item.name || "(unnamed)";
+  const nameHtml = item.link
+    ? `<a href="${escapeHtml(item.link)}" target="_blank" rel="noopener noreferrer" style="color:#7cf0ff;text-decoration:none;">${escapeHtml(rawName)} ↗</a>`
+    : escapeHtml(rawName);
+  return `
+    <div class="rank-row">
+      <div class="rank-num${isGold ? " gold" : ""}">${rank == null ? "?" : "#" + rank}</div>
+      <img src="${item.src}" alt="" />
+      <div class="rank-info">
+        <div class="rank-name">${nameHtml}</div>
+        <div class="rank-cat">${escapeHtml(category)}${item.tier ? ` · rank ${item.tier}` : " · unranked"}</div>
+      </div>
+      ${costStr}
+    </div>
+  `;
+}
+
+function totalOf(items) {
+  return items.reduce((sum, i) => sum + (i.cost || 0), 0);
+}
+
+function hasAnyItems() {
+  return CATEGORIES.some(c => (state[c] || []).length > 0);
+}
+
+function renderByCategory() {
+  if (!hasAnyItems()) {
+    rankingsContent.innerHTML = `<div class="rank-empty">No pictures yet — add some with the + button.</div>`;
+    return;
+  }
+  let html = "";
+  let grand = 0;
+  for (const cat of CATEGORIES) {
+    const items = (state[cat] || []).slice();
+    if (items.length === 0) continue;
+    items.sort((a, b) => {
+      if (a.tier == null && b.tier == null) return 0;
+      if (a.tier == null) return 1;
+      if (b.tier == null) return -1;
+      return a.tier - b.tier;
+    });
+    const subtotal = totalOf(items);
+    grand += subtotal;
+    html += `<div class="rank-section"><h3>${escapeHtml(cat)}</h3>`;
+    for (const it of items) {
+      html += rowHtml(it, cat, it.tier);
+    }
+    html += `<div class="rank-subtotal"><span class="label">Subtotal</span><span class="amount">${escapeHtml(fmtMoney(subtotal) || "$0.00")}</span></div>`;
+    html += `</div>`;
+  }
+  html += `<div class="rank-total"><span class="label">Grand Total</span><span class="amount">${escapeHtml(fmtMoney(grand) || "$0.00")}</span></div>`;
+  rankingsContent.innerHTML = html;
+}
+
+function renderByCost() {
+  const all = [];
+  for (const cat of CATEGORIES) {
+    for (const it of (state[cat] || [])) all.push({ item: it, category: cat });
+  }
+  if (all.length === 0) {
+    rankingsContent.innerHTML = `<div class="rank-empty">No pictures yet — add some with the + button.</div>`;
+    return;
+  }
+  // sort by cost descending; null costs at bottom
+  all.sort((a, b) => {
+    const ac = a.item.cost == null ? -1 : a.item.cost;
+    const bc = b.item.cost == null ? -1 : b.item.cost;
+    return bc - ac;
+  });
+  let html = `<div class="rank-section">`;
+  all.forEach(({ item, category }, idx) => {
+    html += rowHtml(item, category, idx + 1);
+  });
+  html += `</div>`;
+  const grand = all.reduce((s, x) => s + (x.item.cost || 0), 0);
+  html += `<div class="rank-total"><span class="label">Grand Total</span><span class="amount">${escapeHtml(fmtMoney(grand) || "$0.00")}</span></div>`;
+  rankingsContent.innerHTML = html;
+}
+
+function renderTopPicks() {
+  const picks = [];
+  for (const cat of CATEGORIES) {
+    const items = (state[cat] || []).filter(i => i.tier === 1);
+    if (items.length > 0) picks.push({ item: items[0], category: cat });
+  }
+  if (picks.length === 0) {
+    rankingsContent.innerHTML = `<div class="rank-empty">Set a #1 favorite in each category and they'll show up here.</div>`;
+    return;
+  }
+  let html = `<div class="rank-section"><h3>Favorites — one of each</h3>`;
+  for (const p of picks) {
+    html += rowHtml(p.item, p.category, 1);
+  }
+  const total = picks.reduce((s, p) => s + (p.item.cost || 0), 0);
+  html += `<div class="rank-subtotal"><span class="label">Subtotal of favorites</span><span class="amount">${escapeHtml(fmtMoney(total) || "$0.00")}</span></div>`;
+  html += `</div>`;
+  // missing categories notice
+  const missing = CATEGORIES.filter(c => !((state[c] || []).some(i => i.tier === 1)));
+  if (missing.length > 0) {
+    html += `<div class="rank-empty" style="text-align:left; padding: 16px 0;">No favorite picked yet for: <strong>${missing.map(escapeHtml).join(", ")}</strong></div>`;
+  }
+  rankingsContent.innerHTML = html;
+}
+
+/* ---------------- Product link lookup ---------------- */
+const PROXY = (url) => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+
+async function lookupProductLink(url) {
+  // 1. Fetch page HTML through CORS proxy
+  const res = await fetch(PROXY(url), { method: "GET" });
+  if (!res.ok) throw new Error(`Lookup failed (HTTP ${res.status})`);
+  const html = await res.text();
+  if (!html || html.length < 100) throw new Error("Page came back empty (the site may be blocking us)");
+
+  // 2. Parse it
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const meta = extractProductMeta(doc, url);
+
+  // 3. Try to grab the product image as a local data URL
+  let imageDataUrl = null;
+  let aspect = 1;
+  if (meta.image) {
+    try {
+      const r = await fetchImageAsDataUrl(meta.image);
+      imageDataUrl = r.dataUrl;
+      aspect = r.aspect;
+    } catch (e) {
+      console.warn("Image fetch failed:", e);
+    }
+  }
+
+  return {
+    name: meta.name,
+    price: meta.price,
+    image: imageDataUrl,
+    aspect,
+    domain: meta.domain,
+  };
+}
+
+function extractProductMeta(doc, baseUrl) {
+  let name = null, price = null, image = null;
+  let domain = "";
+  try { domain = new URL(baseUrl).hostname.replace(/^www\./, ""); } catch {}
+
+  /* JSON-LD structured data — most reliable when present */
+  const ldScripts = doc.querySelectorAll('script[type="application/ld+json"]');
+  for (const script of ldScripts) {
+    try {
+      const data = JSON.parse(script.textContent);
+      const products = collectProducts(data);
+      for (const p of products) {
+        if (!name && p.name) name = String(p.name).trim();
+        if (!image) {
+          if (Array.isArray(p.image)) image = p.image[0];
+          else if (typeof p.image === "string") image = p.image;
+          else if (p.image && p.image.url) image = p.image.url;
+        }
+        if (price == null) {
+          let offer = p.offers;
+          if (Array.isArray(offer)) offer = offer[0];
+          if (offer) {
+            const candidates = [offer.price, offer.lowPrice, offer.priceSpecification && offer.priceSpecification.price];
+            for (const c of candidates) {
+              const n = parseFloat(c);
+              if (isFinite(n) && n > 0) { price = n; break; }
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  /* OG / standard meta tag fallbacks */
+  if (!name) {
+    name = metaContent(doc, 'meta[property="og:title"]')
+        || metaContent(doc, 'meta[name="twitter:title"]')
+        || (doc.querySelector("title") && doc.querySelector("title").textContent.trim());
+  }
+  if (!image) {
+    image = metaContent(doc, 'meta[property="og:image:secure_url"]')
+         || metaContent(doc, 'meta[property="og:image"]')
+         || metaContent(doc, 'meta[name="twitter:image"]');
+  }
+  if (price == null) {
+    const priceStr = metaContent(doc, 'meta[property="product:price:amount"]')
+                  || metaContent(doc, 'meta[property="og:price:amount"]')
+                  || metaContent(doc, 'meta[itemprop="price"]')
+                  || (doc.querySelector('[itemprop="price"]') && doc.querySelector('[itemprop="price"]').getAttribute("content"));
+    const n = parseFloat(priceStr);
+    if (isFinite(n) && n > 0) price = n;
+  }
+
+  /* Resolve relative image URL */
+  if (image && !/^https?:/i.test(image)) {
+    try { image = new URL(image, baseUrl).href; } catch {}
+  }
+
+  /* Tidy names — remove trailing site name like " - Amazon.com" */
+  if (name) {
+    name = name.replace(/\s*[\|\-–—]\s*[^|\-–—]{2,40}$/, "").trim();
+  }
+
+  return { name: name || null, price, image: image || null, domain };
+}
+
+function metaContent(doc, sel) {
+  const el = doc.querySelector(sel);
+  return el ? el.getAttribute("content") : null;
+}
+
+function collectProducts(data, out = []) {
+  if (!data) return out;
+  if (Array.isArray(data)) {
+    for (const x of data) collectProducts(x, out);
+    return out;
+  }
+  if (typeof data === "object") {
+    const t = data["@type"];
+    const types = Array.isArray(t) ? t : (t ? [t] : []);
+    if (types.some(x => /Product/i.test(x))) out.push(data);
+    if (data["@graph"]) collectProducts(data["@graph"], out);
+    // sometimes product is nested under mainEntity
+    if (data.mainEntity) collectProducts(data.mainEntity, out);
+  }
+  return out;
+}
+
+function fetchImageAsDataUrl(imgUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    let triedProxy = false;
+    img.onload = () => {
+      try {
+        const aspect = img.naturalWidth / img.naturalHeight;
+        const maxDim = 900;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * scale);
+        const h = Math.round(img.naturalHeight * scale);
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+        resolve({ dataUrl, aspect });
+      } catch (err) {
+        // tainted canvas — retry through proxy
+        if (!triedProxy) {
+          triedProxy = true;
+          img.src = PROXY(imgUrl);
+        } else {
+          reject(err);
+        }
+      }
+    };
+    img.onerror = () => {
+      if (!triedProxy) {
+        triedProxy = true;
+        img.src = PROXY(imgUrl);
+      } else {
+        reject(new Error("Image failed to load"));
+      }
+    };
+    // First try direct (some CDNs allow CORS), then fall back to proxy
+    img.src = imgUrl;
+  });
+}
+
+/* ---------------- Plus menu ---------------- */
+const plusMenu = document.getElementById("plus-menu");
+function togglePlusMenu(force) {
+  const willShow = force != null ? force : !plusMenu.classList.contains("show");
+  plusMenu.classList.toggle("show", willShow);
+}
+plusBtn.onclick = (e) => {
+  e.stopPropagation();
+  togglePlusMenu();
+};
+document.addEventListener("click", (e) => {
+  if (!plusMenu.contains(e.target) && e.target !== plusBtn) {
+    togglePlusMenu(false);
+  }
+});
+document.getElementById("add-from-file").onclick = () => {
+  togglePlusMenu(false);
+  fileInput.click();
+};
+document.getElementById("add-from-link").onclick = () => {
+  togglePlusMenu(false);
+  openLinkDialog();
+};
+
+/* ---------------- Link dialog ---------------- */
+const linkBackdrop = document.getElementById("link-backdrop");
+const linkClose = document.getElementById("link-close");
+const linkUrl = document.getElementById("link-url");
+const linkGo = document.getElementById("link-go");
+const linkStatus = document.getElementById("link-status");
+
+function openLinkDialog() {
+  linkUrl.value = "";
+  linkStatus.className = "";
+  linkStatus.textContent = "Tip: copy the URL from your browser's address bar.";
+  linkBackdrop.classList.add("show");
+  setTimeout(() => linkUrl.focus(), 100);
+}
+function closeLinkDialog() {
+  linkBackdrop.classList.remove("show");
+}
+linkClose.onclick = closeLinkDialog;
+linkBackdrop.addEventListener("click", (e) => {
+  if (e.target === linkBackdrop) closeLinkDialog();
+});
+linkUrl.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") linkGo.click();
+});
+
+linkGo.onclick = async () => {
+  const url = linkUrl.value.trim();
+  if (!/^https?:\/\//i.test(url)) {
+    linkStatus.className = "error";
+    linkStatus.textContent = "That doesn't look like a full URL. Make sure it starts with http:// or https://";
+    return;
+  }
+  linkGo.disabled = true;
+  linkStatus.className = "loading";
+  linkStatus.textContent = "Looking up… (this can take a few seconds)";
+  try {
+    const meta = await lookupProductLink(url);
+    linkStatus.className = "";
+    closeLinkDialog();
+    // Create a new item with whatever we found, then open detail panel for review
+    addItemFromLookup({ url, ...meta });
+  } catch (err) {
+    linkStatus.className = "error";
+    linkStatus.innerHTML = `Couldn't read that page (${escapeHtml(err.message || "unknown error")}). The site may be blocking scrapers.<br><br>You can still <strong>add it manually</strong> — close this and use 📁 Upload a picture instead.`;
+  } finally {
+    linkGo.disabled = false;
+  }
+};
+
+function addItemFromLookup({ url, name, price, image, aspect, domain }) {
+  // If we got no image at all, the floating board has nothing to show. Use a placeholder.
+  let src = image;
+  if (!src) {
+    src = makePlaceholderImage(name || domain || "no image");
+    aspect = 1;
+  }
+  const ranked = state[activeCategory].filter(i => i.tier != null);
+  const nextTier = ranked.length + 1;
+  const item = {
+    id: crypto.randomUUID(),
+    src,
+    aspect: aspect || 1,
+    name: name || "",
+    cost: price == null ? null : price,
+    tier: nextTier,
+    link: url,
+    addedAt: Date.now(),
+    autoFilled: true, // shows the "double-check" notice when opened
+  };
+  state[activeCategory].push(item);
+  saveAll(state);
+  renderTabs();
+  renderPhotos();
+
+  // Open detail panel pre-filled so the user can review
+  openDetail(item.id);
+
+  const found = [];
+  if (name) found.push("name");
+  if (price != null) found.push("price");
+  if (image) found.push("picture");
+  showToast(found.length
+    ? `Filled ${found.join(", ")} — please double-check`
+    : `Added (no info found — fill in manually)`);
+}
+
+function makePlaceholderImage(label) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 300;
+  canvas.height = 300;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 300, 300);
+  grad.addColorStop(0, "#1a1030");
+  grad.addColorStop(1, "#0a0518");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 300, 300);
+  ctx.strokeStyle = "rgba(124, 240, 255, 0.4)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, 284, 284);
+  ctx.fillStyle = "#7cf0ff";
+  ctx.font = "bold 60px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("🔗", 150, 130);
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  ctx.font = "16px sans-serif";
+  const text = (label || "linked item").slice(0, 30);
+  ctx.fillText(text, 150, 200);
+  return canvas.toDataURL("image/jpeg", 0.85);
+}
+
+/* ---------------- Detail panel: lookup from link field ---------------- */
+detailLookup.onclick = async () => {
+  const url = detailLink.value.trim();
+  if (!/^https?:\/\//i.test(url)) {
+    showToast("Enter a full URL first (https://…)");
+    return;
+  }
+  detailLookup.disabled = true;
+  detailLookup.textContent = "Looking up…";
+  try {
+    const meta = await lookupProductLink(url);
+    if (meta.name) detailName.value = meta.name;
+    if (meta.price != null) detailCost.value = meta.price;
+    detailAutoFillNotice.classList.add("show");
+    const found = [];
+    if (meta.name) found.push("name");
+    if (meta.price != null) found.push("price");
+    showToast(found.length ? `Filled ${found.join(", ")} — please double-check` : "No info found");
+  } catch (err) {
+    showToast("Lookup failed: " + (err.message || "unknown"));
+  } finally {
+    detailLookup.disabled = false;
+    detailLookup.textContent = "🔍 Look up";
+  }
+};
+
+/* ESC closes any open modal */
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (linkBackdrop.classList.contains("show")) closeLinkDialog();
+    if (detailBackdrop.classList.contains("show")) closeDetail();
+    if (rankingsBackdrop.classList.contains("show")) rankingsBackdrop.classList.remove("show");
+    if (modalBackdrop.classList.contains("show")) modalBackdrop.classList.remove("show");
+    togglePlusMenu(false);
+  }
+});
+
+/* ============================================================
+   SPACE BACKGROUND
+   - Twinkling star field
+   - Sun with glow
+   - Orbiting planets
+   - Occasional meteors
+   - Occasional spaceship with fuel/fire trail
+   ============================================================ */
+const canvas = document.getElementById("space");
+const ctx = canvas.getContext("2d");
+let DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+
+function resize() {
+  DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+  canvas.width = window.innerWidth * DPR;
+  canvas.height = window.innerHeight * DPR;
+  canvas.style.width = window.innerWidth + "px";
+  canvas.style.height = window.innerHeight + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  buildStars();
+}
+window.addEventListener("resize", resize);
+
+let stars = [];
+function buildStars() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const count = Math.floor((W * H) / 4500);
+  stars = [];
+  for (let i = 0; i < count; i++) {
+    stars.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      r: Math.random() * 1.4 + 0.2,
+      tw: Math.random() * Math.PI * 2,
+      twSpeed: 0.5 + Math.random() * 1.5,
+      hue: Math.random() < 0.85 ? 0 : (Math.random() < 0.5 ? 200 : 320),
+    });
+  }
+}
+
+/* Sun + planets */
+const planets = [
+  { dist: 90,  size: 6,  speed: 0.35, color: "#b8b0a0", trail: false }, // mercury-ish
+  { dist: 130, size: 9,  speed: 0.22, color: "#d8a76a", trail: false }, // venus
+  { dist: 180, size: 10, speed: 0.16, color: "#5fa8ff", ring: false  }, // earth
+  { dist: 230, size: 8,  speed: 0.12, color: "#d96a4a", ring: false  }, // mars
+  { dist: 300, size: 18, speed: 0.07, color: "#e0c089", ring: false  }, // jupiter
+  { dist: 370, size: 14, speed: 0.05, color: "#f0d59a", ring: true   }, // saturn
+];
+const sunPos = { x: 0, y: 0 };
+function updateSunPos() {
+  // place sun in lower-left-ish quadrant so planets sweep across most of the screen
+  sunPos.x = window.innerWidth * 0.18;
+  sunPos.y = window.innerHeight * 0.78;
+}
+updateSunPos();
+window.addEventListener("resize", updateSunPos);
+
+/* Meteors */
+let meteors = [];
+function spawnMeteor() {
+  const W = window.innerWidth, H = window.innerHeight;
+  const fromTop = Math.random() < 0.7;
+  const startX = fromTop ? Math.random() * W : -50;
+  const startY = fromTop ? -50 : Math.random() * H * 0.5;
+  const angle = Math.PI * (0.15 + Math.random() * 0.15); // down-right
+  const speed = 7 + Math.random() * 6;
+  meteors.push({
+    x: startX,
+    y: startY,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    life: 0,
+    maxLife: 120 + Math.random() * 60,
+    size: 1.5 + Math.random() * 1.5,
+  });
+}
+
+/* Floating astronaut (rare, untethered, drifting slowly) */
+let astronaut = null;
+function spawnAstronaut() {
+  const W = window.innerWidth, H = window.innerHeight;
+  // pick an entry edge
+  const side = Math.floor(Math.random() * 4);
+  let x, y, vx, vy;
+  const speed = 0.3 + Math.random() * 0.4; // very slow drift
+  if (side === 0) { // left
+    x = -60; y = 100 + Math.random() * (H - 200);
+    vx = speed; vy = (Math.random() - 0.5) * 0.3;
+  } else if (side === 1) { // right
+    x = W + 60; y = 100 + Math.random() * (H - 200);
+    vx = -speed; vy = (Math.random() - 0.5) * 0.3;
+  } else if (side === 2) { // top
+    x = Math.random() * W; y = -60;
+    vx = (Math.random() - 0.5) * 0.3; vy = speed;
+  } else { // bottom
+    x = Math.random() * W; y = H + 60;
+    vx = (Math.random() - 0.5) * 0.3; vy = -speed;
+  }
+  astronaut = {
+    x, y, vx, vy,
+    rot: Math.random() * Math.PI * 2,
+    vrot: (Math.random() - 0.5) * 0.012, // gentle tumble
+    limbPhase: Math.random() * Math.PI * 2,
+  };
+}
+
+function drawAstronaut(a) {
+  ctx.save();
+  ctx.translate(a.x, a.y);
+  ctx.rotate(a.rot);
+
+  // limbs sway gently as they drift
+  const sway = Math.sin(a.limbPhase) * 0.25;
+
+  // backpack (life support) — drawn first so it sits behind body
+  ctx.fillStyle = "#9aa4b2";
+  roundRect(ctx, -10, -16, 20, 22, 4);
+  ctx.fill();
+  ctx.fillStyle = "#6f7886";
+  ctx.fillRect(-7, -14, 14, 3);
+  ctx.fillRect(-7, -8, 14, 2);
+
+  // legs
+  ctx.strokeStyle = "#e8ecf2";
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(-4, 6);
+  ctx.lineTo(-7 + sway * 4, 22);
+  ctx.moveTo(4, 6);
+  ctx.lineTo(7 - sway * 4, 22);
+  ctx.stroke();
+  // boots
+  ctx.fillStyle = "#3a4150";
+  ctx.beginPath();
+  ctx.arc(-7 + sway * 4, 23, 3.5, 0, Math.PI * 2);
+  ctx.arc(7 - sway * 4, 23, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // arms (outstretched, drifting)
+  ctx.strokeStyle = "#e8ecf2";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(-7, -2);
+  ctx.lineTo(-16 - sway * 3, 4 + sway * 5);
+  ctx.moveTo(7, -2);
+  ctx.lineTo(16 + sway * 3, 4 - sway * 5);
+  ctx.stroke();
+  // gloves
+  ctx.fillStyle = "#3a4150";
+  ctx.beginPath();
+  ctx.arc(-16 - sway * 3, 4 + sway * 5, 3, 0, Math.PI * 2);
+  ctx.arc(16 + sway * 3, 4 - sway * 5, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // body (suit torso)
+  ctx.fillStyle = "#f0f3f8";
+  roundRect(ctx, -8, -6, 16, 14, 4);
+  ctx.fill();
+  // chest control panel
+  ctx.fillStyle = "#2a3140";
+  ctx.fillRect(-4, -2, 8, 5);
+  ctx.fillStyle = "#7cf0ff";
+  ctx.fillRect(-3, -1, 2, 1);
+  ctx.fillStyle = "#ff7ce0";
+  ctx.fillRect(0, -1, 2, 1);
+
+  // helmet
+  const helmetR = 9;
+  // outer rim
+  ctx.fillStyle = "#d0d6e0";
+  ctx.beginPath();
+  ctx.arc(0, -10, helmetR + 1, 0, Math.PI * 2);
+  ctx.fill();
+  // visor
+  const visorGrad = ctx.createRadialGradient(-2, -12, 0, 0, -10, helmetR);
+  visorGrad.addColorStop(0, "#3b5577");
+  visorGrad.addColorStop(0.6, "#0a1828");
+  visorGrad.addColorStop(1, "#000510");
+  ctx.fillStyle = visorGrad;
+  ctx.beginPath();
+  ctx.arc(0, -10, helmetR, 0, Math.PI * 2);
+  ctx.fill();
+  // visor highlight (reflection)
+  ctx.fillStyle = "rgba(255,255,255,0.4)";
+  ctx.beginPath();
+  ctx.ellipse(-3, -12, 3, 1.6, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  // small star reflected in visor
+  ctx.fillStyle = "rgba(255,255,255,0.7)";
+  ctx.beginPath();
+  ctx.arc(2, -9, 0.6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* Spaceship */
+let ship = null;
+function spawnShip() {
+  const H = window.innerHeight;
+  const dir = Math.random() < 0.5 ? 1 : -1; // 1 = left->right
+  const y = 80 + Math.random() * (H - 200);
+  const speed = 6 + Math.random() * 4;
+  ship = {
+    x: dir === 1 ? -120 : window.innerWidth + 120,
+    y,
+    vx: dir * speed,
+    dir,
+    trail: [],
+    wobble: 0,
+  };
+}
+
+/* Main animation loop */
+let lastT = performance.now();
+let nextMeteorAt = performance.now() + 1500;
+let nextShipAt = performance.now() + 6000 + Math.random() * 8000;
+let nextAstronautAt = performance.now() + 25000 + Math.random() * 30000;
+
+function frame(now) {
+  const dt = Math.min(50, now - lastT);
+  lastT = now;
+  const W = window.innerWidth, H = window.innerHeight;
+
+  /* --- background gradient (deep space) --- */
+  const grad = ctx.createRadialGradient(
+    W * 0.7, H * 0.2, 0,
+    W * 0.5, H * 0.5, Math.max(W, H)
+  );
+  grad.addColorStop(0, "#160a26");
+  grad.addColorStop(0.45, "#08051a");
+  grad.addColorStop(1, "#02010a");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  /* faint nebula blobs */
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  for (const blob of nebulaBlobs) {
+    const g = ctx.createRadialGradient(blob.x, blob.y, 0, blob.x, blob.y, blob.r);
+    g.addColorStop(0, blob.color + "55");
+    g.addColorStop(1, blob.color + "00");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(blob.x, blob.y, blob.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  /* --- stars --- */
+  for (const s of stars) {
+    s.tw += dt * 0.001 * s.twSpeed;
+    const tw = 0.5 + 0.5 * Math.sin(s.tw);
+    const a = 0.4 + 0.6 * tw;
+    if (s.hue === 0) {
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+    } else {
+      ctx.fillStyle = `hsla(${s.hue}, 80%, 75%, ${a})`;
+    }
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /* --- sun --- */
+  const sunR = 28;
+  const sunGlow = ctx.createRadialGradient(sunPos.x, sunPos.y, 0, sunPos.x, sunPos.y, sunR * 5);
+  sunGlow.addColorStop(0, "rgba(255, 230, 150, 1)");
+  sunGlow.addColorStop(0.15, "rgba(255, 180, 80, 0.6)");
+  sunGlow.addColorStop(0.5, "rgba(255, 120, 60, 0.15)");
+  sunGlow.addColorStop(1, "rgba(255, 100, 40, 0)");
+  ctx.fillStyle = sunGlow;
+  ctx.beginPath();
+  ctx.arc(sunPos.x, sunPos.y, sunR * 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#fff5d6";
+  ctx.beginPath();
+  ctx.arc(sunPos.x, sunPos.y, sunR, 0, Math.PI * 2);
+  ctx.fill();
+
+  /* --- planet orbits + planets --- */
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,0.04)";
+  ctx.lineWidth = 1;
+  for (const p of planets) {
+    ctx.beginPath();
+    ctx.arc(sunPos.x, sunPos.y, p.dist, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  for (const p of planets) {
+    p.angle = (p.angle || Math.random() * Math.PI * 2) + p.speed * dt * 0.001;
+    const px = sunPos.x + Math.cos(p.angle) * p.dist;
+    const py = sunPos.y + Math.sin(p.angle) * p.dist * 0.55; // slight ellipse
+    // glow
+    const pg = ctx.createRadialGradient(px, py, 0, px, py, p.size * 2.4);
+    pg.addColorStop(0, p.color);
+    pg.addColorStop(1, p.color + "00");
+    ctx.fillStyle = pg;
+    ctx.beginPath();
+    ctx.arc(px, py, p.size * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    // body
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(px, py, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    // ring
+    if (p.ring) {
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-0.4);
+      ctx.strokeStyle = "rgba(240, 213, 154, 0.55)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.size * 1.9, p.size * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /* --- meteors --- */
+  if (now >= nextMeteorAt) {
+    spawnMeteor();
+    nextMeteorAt = now + 1200 + Math.random() * 3500;
+  }
+  for (let i = meteors.length - 1; i >= 0; i--) {
+    const m = meteors[i];
+    m.x += m.vx;
+    m.y += m.vy;
+    m.life++;
+    // trail
+    const tx = m.x - m.vx * 12;
+    const ty = m.y - m.vy * 12;
+    const trail = ctx.createLinearGradient(tx, ty, m.x, m.y);
+    trail.addColorStop(0, "rgba(255,255,255,0)");
+    trail.addColorStop(0.5, "rgba(180, 220, 255, 0.5)");
+    trail.addColorStop(1, "rgba(255,255,255,1)");
+    ctx.strokeStyle = trail;
+    ctx.lineWidth = m.size;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(tx, ty);
+    ctx.lineTo(m.x, m.y);
+    ctx.stroke();
+    // head
+    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.size * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (m.life > m.maxLife || m.x > W + 200 || m.y > H + 200) {
+      meteors.splice(i, 1);
+    }
+  }
+
+  /* --- spaceship --- */
+  if (!ship && now >= nextShipAt) {
+    spawnShip();
+    nextShipAt = now + 8000 + Math.random() * 12000;
+  }
+  if (ship) {
+    ship.wobble += 0.05;
+    ship.x += ship.vx;
+    const drawY = ship.y + Math.sin(ship.wobble) * 2;
+
+    // trail particles (fire/gas)
+    ship.trail.push({
+      x: ship.x - ship.dir * 18,
+      y: drawY,
+      life: 0,
+      maxLife: 35 + Math.random() * 15,
+      size: 4 + Math.random() * 4,
+      hue: 20 + Math.random() * 30, // orange-yellow
+    });
+    if (ship.trail.length > 80) ship.trail.shift();
+
+    // draw trail
+    for (let i = ship.trail.length - 1; i >= 0; i--) {
+      const t = ship.trail[i];
+      t.life++;
+      t.x -= ship.dir * 0.6;
+      const lifeRatio = t.life / t.maxLife;
+      if (lifeRatio >= 1) { ship.trail.splice(i, 1); continue; }
+      const a = (1 - lifeRatio) * 0.9;
+      const r = t.size * (1 + lifeRatio * 1.5);
+      const tg = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, r);
+      // hot core -> cool edge
+      tg.addColorStop(0, `hsla(50, 100%, 75%, ${a})`);
+      tg.addColorStop(0.4, `hsla(${t.hue}, 100%, 55%, ${a * 0.7})`);
+      tg.addColorStop(1, `hsla(${t.hue}, 100%, 40%, 0)`);
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // ship body
+    ctx.save();
+    ctx.translate(ship.x, drawY);
+    ctx.scale(ship.dir, 1); // flip if going right-to-left
+    // hull
+    ctx.fillStyle = "#d8e0ec";
+    ctx.beginPath();
+    ctx.moveTo(20, 0);
+    ctx.lineTo(-10, -7);
+    ctx.lineTo(-14, -4);
+    ctx.lineTo(-14, 4);
+    ctx.lineTo(-10, 7);
+    ctx.closePath();
+    ctx.fill();
+    // accent stripe
+    ctx.fillStyle = "#7cf0ff";
+    ctx.beginPath();
+    ctx.moveTo(8, -2);
+    ctx.lineTo(-6, -3);
+    ctx.lineTo(-6, 3);
+    ctx.lineTo(8, 2);
+    ctx.closePath();
+    ctx.fill();
+    // window
+    ctx.fillStyle = "#0a1828";
+    ctx.beginPath();
+    ctx.arc(6, 0, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    // glow at the rear
+    const eg = ctx.createRadialGradient(-14, 0, 0, -14, 0, 14);
+    eg.addColorStop(0, "rgba(255,200,80,0.9)");
+    eg.addColorStop(1, "rgba(255,200,80,0)");
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.arc(-14, 0, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if ((ship.dir === 1 && ship.x > W + 150) || (ship.dir === -1 && ship.x < -150)) {
+      ship = null;
+    }
+  }
+
+  /* --- floating astronaut (rare) --- */
+  if (!astronaut && now >= nextAstronautAt) {
+    spawnAstronaut();
+    // 30–70 seconds between sightings — much rarer than meteors or ships
+    nextAstronautAt = now + 30000 + Math.random() * 40000;
+  }
+  if (astronaut) {
+    astronaut.x += astronaut.vx;
+    astronaut.y += astronaut.vy;
+    astronaut.rot += astronaut.vrot;
+    astronaut.limbPhase += 0.008;
+    drawAstronaut(astronaut);
+    // remove once well off-screen
+    if (astronaut.x < -100 || astronaut.x > W + 100 ||
+        astronaut.y < -100 || astronaut.y > H + 100) {
+      astronaut = null;
+    }
+  }
+
+  /* update floating photos */
+  animatePhotos();
+
+  requestAnimationFrame(frame);
+}
+
+/* nebula blobs */
+const nebulaBlobs = [
+  { x: 0, y: 0, r: 0, color: "#5b2a8a" },
+  { x: 0, y: 0, r: 0, color: "#1e4a8a" },
+  { x: 0, y: 0, r: 0, color: "#8a2a55" },
+];
+function placeNebula() {
+  const W = window.innerWidth, H = window.innerHeight;
+  nebulaBlobs[0].x = W * 0.75; nebulaBlobs[0].y = H * 0.25; nebulaBlobs[0].r = Math.max(W, H) * 0.35;
+  nebulaBlobs[1].x = W * 0.2;  nebulaBlobs[1].y = H * 0.15; nebulaBlobs[1].r = Math.max(W, H) * 0.28;
+  nebulaBlobs[2].x = W * 0.55; nebulaBlobs[2].y = H * 0.85; nebulaBlobs[2].r = Math.max(W, H) * 0.3;
+}
+placeNebula();
+window.addEventListener("resize", placeNebula);
+
+/* ---------------- Boot ---------------- */
+resize();
+renderTabs();
+renderPhotos();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
